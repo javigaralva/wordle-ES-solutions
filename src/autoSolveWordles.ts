@@ -90,7 +90,7 @@ async function main() {
             }
 
             console.log( `🔍 Solving Wordle (${wordleType}) for gameId ${gameId}...` )
-            const result = await solveWordle( url )
+            const result = await solveWordle( url, useAccent )
             const { word } = result
 
             if( !word ) {
@@ -231,15 +231,15 @@ async function main() {
         return cells.length
     }
 
-    async function solveWordle( wordleUrl: string) {
+    async function solveWordle( wordleUrl: string, useAccent: boolean ) {
 
         const dictionary = await loadDictionary( wordleUrl )
         if( !dictionary ) return { round: 0, word: undefined }
 
-        const itHasAccents = await hasAccents()
+        await verifyWordleMode( useAccent )
 
         const dualDictionary = dictionary.map( word => ( [ word, normalizeAccents( word ) ] ) )
-        const dictionaryToUse = itHasAccents ? dictionary : dualDictionary.map( ( [ _, word ] ) => word )
+        const dictionaryToUse = useAccent ? dictionary : dualDictionary.map( ( [ _, word ] ) => word )
 
         const wordleSolver = new WordleSolver( dictionaryToUse )
 
@@ -250,14 +250,14 @@ async function main() {
         let isLastCandidateGuess = false
         while( !solution ) {
             if( currentRound > NUM_OF_ROUNDS ) {
-                await startNewWordle( wordleUrl )
+                await startNewWordle( wordleUrl, useAccent )
                 currentRound = 1
             }
-            const roundResult = await playRound( currentRound, itHasAccents ? word : normalizeAccents( word ) )
+            const roundResult = await playRound( currentRound, useAccent ? word : normalizeAccents( word ) )
             DEBUG && console.log( "- round result: ", roundResult )
             
             if( !roundResult.validLetters.includes( '-' ) ) {
-                solution = itHasAccents ? word : findWordInDualDictionary( word, dualDictionary )
+                solution = useAccent ? word : findWordInDualDictionary( word, dualDictionary )
                 console.log( `✅ Word found in round ${totalRounds}: ${solution}` )
                 break
             }
@@ -298,7 +298,7 @@ async function main() {
         }
     }
 
-    async function startNewWordle( wordleUrl: string ) {
+    async function startNewWordle( wordleUrl: string, useAccent: boolean ) {
         DEBUG && console.log( 'Starting new wordle...')
         DEBUG && console.log( 'Resetting the board...')
         await page.evaluate( () => localStorage.setItem( 'board', '' ) )
@@ -306,6 +306,7 @@ async function main() {
         DEBUG && console.log( `Open page ${wordleUrl}`)
         await openPage( wordleUrl )
         await closeInstructions()
+        await verifyWordleMode( useAccent )
         DEBUG && console.log( `Page ${wordleUrl} opened.`)
     }
 
@@ -343,17 +344,21 @@ async function main() {
         return { validLetters, notInPlaceLetters, invalidLetters }
     }
 
-    async function hasAccents() {
-        try {
-            DEBUG && console.log( 'Trying to know if wordle has accents...')
-            await page.waitForSelector( `[aria-label=á]`, { timeout: 1000 } )
-            DEBUG && console.log( 'It has accents' )
-            return true
+    async function verifyWordleMode( expectedUseAccent: boolean ) {
+        DEBUG && console.log( 'Checking Wordle keyboard mode...')
+        await Promise.all( [
+            page.waitForSelector( '[aria-label="a"]', { timeout: 10000 } ),
+            page.waitForSelector( '[aria-label="procesar palabrakey"], [aria-label="procesar palabra"]', { timeout: 10000 } ),
+        ] )
+
+        const hasAccentKey = ( await page.$( '[aria-label="á"]' ) ) !== null
+        if( hasAccentKey !== expectedUseAccent ) {
+            const expectedMode = expectedUseAccent ? 'ACCENT' : 'NORMAL'
+            const actualMode = hasAccentKey ? 'ACCENT' : 'NORMAL'
+            throw new Error( `Wordle mode mismatch: expected ${expectedMode}, but the keyboard is ${actualMode}` )
         }
-        catch( ex ) {
-            DEBUG && console.log( 'It has not accents')
-            return false
-        }
+
+        DEBUG && console.log( `Wordle keyboard mode verified: ${expectedUseAccent ? 'ACCENT' : 'NORMAL'}` )
     }
     async function inputWord( word: string ) {
         for( const letter of word ) {
