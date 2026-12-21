@@ -6,8 +6,12 @@
   "scripts": {
     "build": "tsc",
     "watch": "tsc --watch",
+    "test": "npm run build && node --test tests/*.test.js",
     "compare": "npx ts-node src/compareFiles.ts",
     "compare:fix": "npx ts-node src/compareFiles.ts --fix",
+    "sync:solutions": "npm run build && node ./build/syncSolutions.js",
+    "sync:dictionaries": "npm run build && node ./build/syncDictionaries.js",
+    "sync:data": "npm run build && node ./build/syncSolutions.js && node ./build/syncDictionaries.js",
     "start": "npm run build && node ./build/autoSolveWordles.js"
   },
   "repository": {
