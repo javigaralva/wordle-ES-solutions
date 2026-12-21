@@ -53,12 +53,19 @@ async function main() {
         ABSENT  : 'rgb(117, 117, 117)'
     }
 
+    const CELL_SELECTORS = [
+        '.react-card-flip',
+        '.react-card-flipper',
+        '.tile',
+    ]
+
     try {
         await start()
     }
     catch( error ) {
         console.error( error )
         await closeBrowser()
+        throw error
     }
 
     async function start() {
@@ -114,29 +121,30 @@ async function main() {
         DEBUG && console.log( 'Closing consent. Opening a new page...' )
         const startPage = await browser.newPage()
         await startPage.goto( WORDLE_BASE_URL, { waitUntil: 'domcontentloaded' } )
+        await closeInstructions( startPage )
         await clickOnConsentButton({ page: startPage })
         DEBUG && console.log( 'Closing the page...' )
         await startPage.close()
     }
 
-    async function closeInstructions() {
+    async function closeInstructions( targetPage: Page = page ) {
         const selectors = [
             'div[role=dialog] button',
         ]
         
-        await page.waitForTimeout( 2000 ) 
+        await targetPage.waitForTimeout( 2000 )
 
         for(const selector of selectors) {
             try {
                 DEBUG && console.log( `Trying to close instructions with selector: ${selector}` )
                 
                 // Wait for the element to be present
-                await page.waitForSelector( selector, { timeout: 2000 } )
+                await targetPage.waitForSelector( selector, { timeout: 2000 } )
                 
                 // Try different click methods
                 try {
                     // Method 1: Direct page.click (most reliable)
-                    await page.click( selector )
+                    await targetPage.click( selector )
                     DEBUG && console.log( `Successfully clicked with page.click(): ${selector}` )
                     
                     return
@@ -144,7 +152,7 @@ async function main() {
                     DEBUG && console.log( `page.click() failed, trying evaluate click...` )
                     
                     // Method 2: Evaluate click in browser context
-                    const clicked = await page.evaluate((sel) => {
+                    const clicked = await targetPage.evaluate((sel) => {
                         const element = document.querySelector(sel);
                         if (element && element instanceof HTMLElement) {
                             element.click();
@@ -169,8 +177,9 @@ async function main() {
 
     async function clickOnConsentButton( { page }: { page: Page } ) {
         const CONSENT_BUTTONS_ARIA_LABELS = [
-            "Close",   // original
-            "Consent"  // new one
+            "Consentir",
+            "Close",
+            "Consent"
         ]
         for( const ariaLabel of CONSENT_BUTTONS_ARIA_LABELS ) {
             try {
@@ -216,20 +225,10 @@ async function main() {
     }
 
     async function getNumberOfCells() {
-        // try to get one of the selectors
-        const CELL_SELECTORS = [
-            '.react-card-flip',     // original
-            '.react-card-flipper',  // new one
-        ]
-        for( const selector of CELL_SELECTORS ) {
-            await page.waitForSelector( selector )
-            const cells = await page.$$( selector )
-            if(cells.length > 0) {
-                return cells.length
-            }
-        }
-
-        return 0
+        const cellSelector = CELL_SELECTORS.join( ', ' )
+        await page.waitForSelector( cellSelector )
+        const cells = await page.$$( cellSelector )
+        return cells.length
     }
 
     async function solveWordle( wordleUrl: string) {
@@ -313,15 +312,27 @@ async function main() {
     async function playRound( round: number, word: string ) {
         console.log( '🎮 Round: ', round, 'Word: ', word )
         await inputWord( word )
+        const cellSelector = CELL_SELECTORS.join( ', ' )
+        await page.waitForFunction( ( { round, wordLength, cellSelector }: { round: number, wordLength: number, cellSelector: string } ) => {
+            const cells = document.querySelectorAll( cellSelector )
+            const firstCellIndex = ( round - 1 ) * wordLength
+            return Array.from( { length: wordLength }, ( _, index ) => {
+                const cell = cells[ firstCellIndex + index ]
+                return cell?.querySelector( '.react-card-back, .face.back' )
+            } ).every( Boolean )
+        }, {}, { round, wordLength: word.length, cellSelector } )
+
         let validLetters = ''
         let notInPlaceLetters = ''
         let invalidLetters = ''
         for( let letterIndex = 1; letterIndex <= word.length; letterIndex++ ) {
             const letter = word[ letterIndex - 1 ]
-            const cellStateColor = await page.evaluate( ( { round, letterIndex } ) => {
-                const cellStateElement = document.querySelector( `div > div:nth-child(${round}) > div:nth-child(${letterIndex}) > div > div.react-card-back > div` )
+            const cellStateColor = await page.evaluate( ( { round, letterIndex, wordLength, cellSelector } ) => {
+                const cells = document.querySelectorAll( cellSelector )
+                const cell = cells[ ( round - 1 ) * wordLength + letterIndex - 1 ]
+                const cellStateElement = cell?.querySelector( '.react-card-back, .face.back' )
                 return cellStateElement && window.getComputedStyle( cellStateElement ).getPropertyValue( 'background-color' )
-            }, { round, letterIndex } )
+            }, { round, letterIndex, wordLength: word.length, cellSelector } )
 
             if( !cellStateColor ) throw new Error( `Can't find the cells for round ${round}` )
 
@@ -355,7 +366,7 @@ async function main() {
             }
             await element.click()
         }
-        const element = await page.$( '[aria-label="procesar palabrakey"]' )
+        const element = await page.$( '[aria-label="procesar palabrakey"], [aria-label="procesar palabra"]' )
         if( !element ) throw new Error( `button to send word not found` )
         await element.click()
     }
@@ -388,7 +399,7 @@ async function main() {
             await element.click()
         }
         {
-            const element = await page.waitForSelector( '[aria-label="procesar palabrakey"]' )
+            const element = await page.waitForSelector( '[aria-label="procesar palabrakey"], [aria-label="procesar palabra"]' )
             if( !element ) throw new Error( `button to send word not found` )
             await element.click()
         }
