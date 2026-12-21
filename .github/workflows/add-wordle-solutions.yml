@@ -11,34 +11,9 @@ jobs:
 
     steps:
     - uses: actions/checkout@v3
-    - name: Check source repository access
-      id: source-access
-      run: |
-        if [ -n "$SOURCE_TOKEN" ]; then
-          echo "available=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "available=false" >> "$GITHUB_OUTPUT"
-        fi
-      env:
-        SOURCE_TOKEN: ${{ secrets.FETCH_WORDLE_SOLUTIONS_TOKEN }}
-    - name: Check out source data
-      if: ${{ steps.source-access.outputs.available == 'true' }}
-      uses: actions/checkout@v3
-      with:
-        repository: javigaralva/fetch-wordle-solutions
-        ref: main
-        token: ${{ secrets.FETCH_WORDLE_SOLUTIONS_TOKEN }}
-        path: fetch-wordle-solutions
-        persist-credentials: false
-    - name: Warn that source sync is disabled
-      if: ${{ steps.source-access.outputs.available != 'true' }}
-      run: echo "::warning::FETCH_WORDLE_SOLUTIONS_TOKEN is not configured; source solution and dictionary sync was skipped."
     - uses: actions/setup-node@v3
       with:
         node-version: 18
-    - run: npm ci
-    - name: Sync solutions and dictionaries
-      if: ${{ steps.source-access.outputs.available == 'true' }}
-      run: npm run sync:data
+    - run: npm install
     - run: npm start
     - uses: stefanzweifel/git-auto-commit-action@v4

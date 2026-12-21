@@ -23,9 +23,10 @@ conflicting words stop the sync with an error. `sync:dictionaries` updates only
 dictionary lengths 3–7, which are provided by the source repository. Dictionaries
 8–11 are left unchanged.
 
-The hourly GitHub Actions workflow also performs both syncs. To enable its
-read-only checkout of the private source repository, add an Actions repository
-secret named `FETCH_WORDLE_SOLUTIONS_TOKEN` with a fine-grained personal access
-token limited to `javigaralva/fetch-wordle-solutions` and **Contents: read-only**
-permission. Without the secret, the workflow warns and skips source sync while
-continuing to run the existing solver.
+To sync data manually, first add an Actions repository secret named
+`FETCH_WORDLE_SOLUTIONS_TOKEN` with a fine-grained personal access token limited
+to `javigaralva/fetch-wordle-solutions` and **Contents: read-only** permission.
+Then open **Actions → Synchronize Wordle data → Run workflow**. The workflow
+updates the data files and commits any changes. If the secret is missing, it
+fails immediately with a message explaining how to configure it. The existing
+hourly solver workflow remains separate and unchanged.
