@@ -1,0 +1,39 @@
+name: Synchronize Wordle data
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  syncData:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v3
+    - name: Require source repository access
+      run: |
+        if [ -z "$SOURCE_TOKEN" ]; then
+          echo "::error::Configure the FETCH_WORDLE_SOLUTIONS_TOKEN Actions secret with Contents read-only access to javigaralva/fetch-wordle-solutions."
+          exit 1
+        fi
+      env:
+        SOURCE_TOKEN: ${{ secrets.FETCH_WORDLE_SOLUTIONS_TOKEN }}
+    - name: Check out source data
+      uses: actions/checkout@v3
+      with:
+        repository: javigaralva/fetch-wordle-solutions
+        ref: main
+        token: ${{ secrets.FETCH_WORDLE_SOLUTIONS_TOKEN }}
+        path: fetch-wordle-solutions
+        persist-credentials: false
+    - uses: actions/setup-node@v3
+      with:
+        node-version: 18
+    - run: npm ci
+    - name: Sync pending solutions and dictionaries
+      run: npm run sync:data
+    - uses: stefanzweifel/git-auto-commit-action@v4
+      with:
+        commit_message: Update Wordle solutions and dictionaries
